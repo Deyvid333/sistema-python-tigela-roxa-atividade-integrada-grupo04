@@ -15,7 +15,7 @@ import streamlit as st
 #     else:
 #         st.success(f"Pedido de {cliente} ({tamanho}) registrado com sucesso!")
 
-col_titulo = "Tigela Roxa"
+
 
 if "pagina" not in st.session_state:
     st.session_state.pagina = "Dashboard"
@@ -27,7 +27,31 @@ with st.sidebar:
     with st.container():
             col_foto, col_titulo = st.columns([1,2], vertical_alignment="center")
             with col_foto:
-                 st.image("https/assets/imagems/logo")
+                 st.image("assets/imagens/logo.png")
+
+            with col_titulo:
+                 st.title("Tigela Roxa")
+
+
+
+    with st.container():
+            
+            esq, meio, dir = st.columns([1,4,1])
+              
+            with meio:
+                st.button("dashboard", use_container_width=True)
+                st.button("pedido", use_container_width=True)
+                st.button("produção", use_container_width=True)
+                st.button("estoque", use_container_width=True)
+                st.button("relatorio", use_container_width=True)
+
+with st.container:
+     
+     with st.container():
+          card1, card2, car3 ,car4 = st.columns([4], vertical_alignment="center", layout="wide")
+
+        # with card1:
+        #     st.button("relatorio", use_container_width=True)
             # st.title("Tigela Roxa") = st.columns([1,2], vertical_alignment="center")
 
         # with st.container():
