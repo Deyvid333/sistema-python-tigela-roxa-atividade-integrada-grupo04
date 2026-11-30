@@ -1,0 +1,10 @@
+[theme]
+primaryColor = "#5B1E6B"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3E8F7"
+textColor = "#262626"
+font = "sans serif"
+
+# Desativa o menu de navegação automático do Streamlit
+[client]
+showSidebarNavigation = false
