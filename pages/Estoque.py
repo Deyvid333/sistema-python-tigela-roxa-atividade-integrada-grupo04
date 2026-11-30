@@ -35,3 +35,6 @@ with col3:
             value=76,
             delta=""
         )
+
+with st.container(border=True):
+    st.button("Todos")
