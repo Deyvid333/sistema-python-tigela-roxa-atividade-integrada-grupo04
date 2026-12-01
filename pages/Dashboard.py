@@ -14,7 +14,7 @@ st.set_page_config(
 )
 
 # Exibe o título principal da página
-st.title("Página Inicial")
+st.title("Dashboard")
 
 # Cria quatro colunas para os indicadores
 col1, col2, col3, col4 = st.columns([1,1.5,1.5,1])
