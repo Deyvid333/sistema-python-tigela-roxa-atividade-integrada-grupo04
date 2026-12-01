@@ -10,9 +10,9 @@ def exibir_menu():
 
     
     with st.sidebar:
+        if logo.exists():
+            st.image(str(logo), width=50)
 
-        
-        st.image(str(logo), width=50)
         st.subheader("Tigela Roxa")
 
       
@@ -23,7 +23,9 @@ def exibir_menu():
             if st.button("Dashboard", use_container_width=True):
                 st.switch_page("pages/Dashboard.py")
 
-            
+            if st.button("Criar pedidos", use_container_width=True):
+                st.switch_page("pages/Criar_pedidos.py")
+
             if st.button("Pedidos", use_container_width=True):
                 st.switch_page("pages/Gerenciador_Pedidos.py")
 
