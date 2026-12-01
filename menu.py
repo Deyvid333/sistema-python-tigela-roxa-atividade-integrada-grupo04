@@ -23,6 +23,9 @@ def exibir_menu():
             if st.button("Dashboard", use_container_width=True):
                 st.switch_page("pages/Dashboard.py")
 
+            if st.button("Criar Pedido", use_container_width=True):
+                st.switch_page("pages/Criar_Pedidos.py")
+
             
             if st.button("Pedidos", use_container_width=True):
                 st.switch_page("pages/Gerenciador_Pedidos.py")
