@@ -1,128 +1,286 @@
 import streamlit as st
 from menu import exibir_menu
 
-# 1. SEMPRE primeiro comando Streamlit da página!
+# ==============================================================================
+# 1. CONFIGURAÇÃO INICIAL DA PÁGINA
+# ==============================================================================
+# Regra de ouro do Streamlit: st.set_page_config() precisa ser SEMPRE o primeiro
+# comando do st executado no arquivo.
+# - layout="wide" faz a página ocupar a tela inteira de ponta a ponta (essencial
+#   para os cards ficarem como retângulos deitados).
 st.set_page_config(
     page_title="Tigela Roxa - Produção",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
 
-# 2. CSS para remover o espaço vazio extra no topo e no final da página
-st.markdown(
-    """
-    <style>
-        .block-container {
-            padding-top: 2rem !important;
-            padding-bottom: 1rem !important;
-        }
-    </style>
-    """,
-    unsafe_allow_html=True
-)
-
+# Exibe a barra de navegação criada pela sua equipe no arquivo menu.py
 exibir_menu()
 
+
+# ==============================================================================
+# 2. MEMÓRIA DA PÁGINA (st.session_state)
+# ==============================================================================
+# MUITO IMPORTANTE PARA ENTENDER O STREAMLIT:
+# Toda vez que você clica em um botão ou muda um filtro, o Streamlit lê e executa
+# este arquivo inteiro de cima até embaixo novamente.
+# Se deixássemos a lista de pedidos numa variável comum, qualquer mudança de status
+# (ex: de "Aguardando" para "Em preparo") sumiria no clique seguinte.
+#
+# O "st.session_state" funciona como uma memória temporária que sobrevive aos cliques.
+# Só criamos os pedidos de exemplo se a chave "pedidos" ainda não existir na memória.
+# (Depois, quando ligarem no SQLite, essa parte vai buscar os dados do banco).
+if "pedidos" not in st.session_state:
+    st.session_state["pedidos"] = [
+        {
+            "id": "#3666",
+            "status": "Aguardando",
+            "cliente": "Marcel Silva",
+            "telefone": "(11) 98765-4321",
+            "endereco": "Rua das Flores, 120 - Centro",
+            "tamanho": "G (700g)",
+            "adicionais": ["Banana", "Maçã", "Leite Ninho", "Granola", "Paçoca"]
+        },
+        {
+            "id": "#0133",
+            "status": "Em preparo",
+            "cliente": "Leonid Souza",
+            "telefone": "(11) 99123-4567",
+            "endereco": "Av. Paulista, 850 - Apto 42",
+            "tamanho": "M (500g)",
+            "adicionais": ["Morango", "Leite Condensado"]
+        },
+        {
+            "id": "#0670",
+            "status": "Pronto",
+            "cliente": "João Pereira",
+            "telefone": "(11) 97456-1230",
+            "endereco": "Retirada no balcão",
+            "tamanho": "P (300g)",
+            "adicionais": []
+        },
+        {
+            "id": "#0512",
+            "status": "Entregue",
+            "cliente": "Carla Mendes",
+            "telefone": "(11) 96321-8899",
+            "endereco": "Rua Vergueiro, 310 - Casa 2",
+            "tamanho": "GG (1kg)",
+            "adicionais": ["Kiwi", "Nutella", "Leite Ninho"]
+        },
+        {
+            "id": "#0498",
+            "status": "Cancelado",
+            "cliente": "Bruno Costa",
+            "telefone": "(11) 95555-0011",
+            "endereco": "Rua Augusta, 405",
+            "tamanho": "M (500g)",
+            "adicionais": ["Paçoca"]
+        }
+    ]
+
+# Criamos um apelido curto "pedidos" para não precisar escrever st.session_state["pedidos"] toda hora
+pedidos = st.session_state["pedidos"]
+
+
+# ==============================================================================
+# 3. FUNÇÕES AUXILIARES (PARA DEIXAR O CÓDIGO ORGANIZADO)
+# ==============================================================================
+def contar_por_status(lista_pedidos, status_procurado):
+    """Conta quantos pedidos na lista estão com um determinado status."""
+    quantidade = 0
+    for pedido in lista_pedidos:
+        if pedido["status"] == status_procurado:
+            quantidade += 1
+    return quantidade
+
+
+def montar_barra_etapas(status_atual):
+    """
+    Cria o texto visual com todas as etapas do pedido SEM USAR CSS.
+    O Streamlit permite colorir texto e fundo usando a sintaxe:
+      :cor-background[texto]  -> cria um destaque colorido (tipo uma etiqueta)
+      :gray[texto]            -> deixa o texto cinza apagadinho
+    """
+    # Lista com a ordem normal da produção e a cor de destaque de cada etapa
+    etapas_fluxo = [
+        ("Aguardando", "orange"),
+        ("Em preparo", "blue"),
+        ("Pronto", "green"),
+        ("Entregue", "violet")
+    ]
+
+    blocos = []
+    for nome_etapa, cor in etapas_fluxo:
+        if status_atual == nome_etapa:
+            # Etapa atual ganha fundo colorido e texto em negrito (**texto**)
+            blocos.append(f":{cor}-background[**● {nome_etapa}**]")
+        else:
+            # Etapas inativas ficam em cinza discreto
+            blocos.append(f":gray[{nome_etapa}]")
+
+    # Junta todas as etapas normais com uma setinha cinza entre elas
+    linha_etapas = "  :gray[→]  ".join(blocos)
+
+    # Adiciona a etapa "Cancelado" separada no final da barra
+    if status_atual == "Cancelado":
+        linha_etapas += "   :gray[|]   :red-background[**✖ Cancelado**]"
+    else:
+        linha_etapas += "   :gray[|]   :gray[Cancelado]"
+
+    return linha_etapas
+
+
+# ==============================================================================
+# 4. CABEÇALHO E CARDS DE RESUMO (MÉTRICAS NO TOPO)
+# ==============================================================================
 st.title("Painel de Produção")
-st.write("X pedidos")
+st.caption(f"Total geral na fila hoje: {len(pedidos)} pedidos")
 
-col1, col2, _ = st.columns([1, 1, 3], gap="small")
+# st.columns(5) divide a largura da tela em 5 espaços iguais lado a lado
+c1, c2, c3, c4, c5 = st.columns(5)
 
-with col1:
+# Cada st.container(border=True) desenha uma caixinha com borda automaticamente (sem CSS!)
+# E o st.metric mostra um título pequeno em cima e um número grande embaixo.
+with c1:
     with st.container(border=True):
-        st.metric(
-            label="Pedidos pendentes",
-            value=7
-        )
+        st.metric("Aguardando", contar_por_status(pedidos, "Aguardando"))
 
-with col2:
+with c2:
     with st.container(border=True):
-        st.metric(
-            label="Pedidos em andamento",
-            value=5
-        )
-pedidos = [
-    {
-        "id": "#3666", 
-        "status": "Pendente", 
-        "cliente": "Marcel", 
-        "item": "Tamanho do Açaí", 
-        "adicionais": ["Banana", 
-                       "Maçã", 
-                       "Leite Ninho", 
-                       "Granola", 
-                       "Paçoca"], # <-- Lista com colchetes!
-        "botao": "Marcar como pronto"
-    },
-    {
-        "id": "#0133", 
-        "status": "Pendente", 
-        "cliente": "Leonid", 
-        "item": "Tamanho do Açaí", 
-        "adicionais": ["Morango"], # <-- Mesmo com 1 item, deixe entre colchetes
-        "botao": "Iniciar sessão"
-    },
-    {
-        "id": "#0670", 
-        "status": "", 
-        "cliente": "João", 
-        "item": "Tamanho do Açaí", 
-        "adicionais": [], # <-- Se não tiver adicionais, deixe lista vazia
-        "botao": "Iniciar sessão"
-    },
-]
-# 4. Removido o height=650 fixo para não criar espaço sobrando no final
-with st.container(border=True):
-    
-    for i in range(0, len(pedidos), 2):
-        col_esq, col_dir = st.columns(2, gap="medium")
-        
-        pares = [(col_esq, pedidos[i])]
-        if i + 1 < len(pedidos):
-            pares.append((col_dir, pedidos[i + 1]))
-            
-        for coluna, p in pares:
-            with coluna:
-                with st.container(border=True):
-                    
-                    # 1. CABEÇALHO COMPACTO (Confira o 'f' antes das aspas e o recuo!)
-                    st.markdown(
-                        f"""
-                        <div style="
-                            display: flex; 
-                            justify-content: space-between; 
-                            align-items: center; 
-                            border-bottom: 1px solid #E6E9EF; 
-                            padding-bottom: 6px; 
-                            margin-bottom: 10px;
-                        ">
-                            <span style="font-weight: bold; color: #31333F;">{p['id']}</span>
-                            <span style="color: #555555; font-size: 14px;">{p['status']}</span>
-                        </div>
-                        """,
-                        unsafe_allow_html=True
-                    )
-                    
-                    # 2. NOME DO CLIENTE
-                    st.subheader(p['cliente'], anchor=False)
-                    
-                    # 3. ITEM E ADICIONAIS LADO A LADO
-                    c_item, c_adic = st.columns(2)
-                    
-                    with c_item:
-                        st.info(p['item'])
-                        
-                    with c_adic:
-                        with st.container(border=True):
-                            if p['adicionais']:
-                                st.markdown(f"**Adicionais ({len(p['adicionais'])}):**")
-                                for item in p['adicionais']:
-                                    st.markdown(f"• {item}")
-                            else:
-                                st.markdown("Sem adicionais")
+        st.metric("Em preparo", contar_por_status(pedidos, "Em preparo"))
 
-                    # 4. BOTÃO CENTRALIZADO EM BAIXO
-                    _, col_btn, _ = st.columns([1, 2, 1])
-                    with col_btn:
-                        if st.button(p['botao'], key=f"btn_{p['id']}", use_container_width=True):
-                            st.toast(f"Ação executada no pedido {p['id']}!")
+with c3:
+    with st.container(border=True):
+        st.metric("Prontos", contar_por_status(pedidos, "Pronto"))
+
+with c4:
+    with st.container(border=True):
+        st.metric("Entregues (hoje)", contar_por_status(pedidos, "Entregue"))
+
+with c5:
+    with st.container(border=True):
+        st.metric("Cancelados", contar_por_status(pedidos, "Cancelado"))
+
+
+# ==============================================================================
+# 5. FILTRO DE STATUS DOS PEDIDOS
+# ==============================================================================
+# st.divider() desenha uma linha horizontal sutil para separar seções
+st.divider()
+
+opcoes_filtro = ["Todos", "Aguardando", "Em preparo", "Pronto", "Entregue", "Cancelado"]
+
+# st.radio com horizontal=True cria botões de seleção um ao lado do outro.
+# O valor que o usuário clicar fica salvo na variável "filtro_escolhido".
+filtro_escolhido = st.radio(
+    label="Filtrar pedidos por etapa:",
+    options=opcoes_filtro,
+    horizontal=True
+)
+
+# Montamos uma nova lista contendo apenas os pedidos que batem com o filtro escolhido
+if filtro_escolhido == "Todos":
+    pedidos_filtrados = pedidos
+else:
+    pedidos_filtrados = [p for p in pedidos if p["status"] == filtro_escolhido]
+
+# Mostra quantos pedidos sobraram após aplicar o filtro
+st.write(f"Exibindo **{len(pedidos_filtrados)}** pedido(s)")
+
+
+# ==============================================================================
+# 6. LISTA DE CARDS HORIZONTAIS (COLUNA ÚNICA)
+# ==============================================================================
+# Se o filtro não encontrar nenhum pedido (ex: 0 cancelados), avisamos o usuário
+if len(pedidos_filtrados) == 0:
+    st.info(f"Nenhum pedido com o status '{filtro_escolhido}' no momento.")
+
+# Como queremos 1 card por linha (em vez de 2), fazemos um loop simples:
+# cada volta do "for" cria um retângulo largo que ocupa 100% da tela.
+for p in pedidos_filtrados:
+
+    # Container com borda = o retângulo deitado do pedido
+    with st.container(border=True):
+
+        # --- PARTE SUPERIOR DO CARD: ID na esquerda + Barra de Etapas na direita ---
+        # Passar uma lista [1, 4] diz ao Streamlit: a coluna da direita tem 4x a largura da esquerda
+        topo_esq, topo_dir = st.columns([1, 4])
+
+        with topo_esq:
+            st.markdown(f"### Pedido {p['id']}")
+
+        with topo_dir:
+            # Chama a função lá de cima que destaca a etapa atual sem usar CSS
+            st.markdown(montar_barra_etapas(p["status"]))
+
+        st.divider()
+
+        # --- CORPO DO CARD: 3 colunas lado a lado para o card ficar largo e baixinho ---
+        # Coluna 1 (peso 2): Dados do cliente
+        # Coluna 2 (peso 2): Dados do açaí (tamanho e adicionais)
+        # Coluna 3 (peso 1.2): Botões de ação para mudar o status
+        col_cliente, col_pedido, col_acoes = st.columns([2, 2, 1.2])
+
+        # COLUNA 1: DADOS DO CLIENTE
+        with col_cliente:
+            st.markdown(f"**Cliente:** {p['cliente']}")
+            st.markdown(f"**Telefone:** {p['telefone']}")
+            st.markdown(f"**Endereço:** {p['endereco']}")
+
+        # COLUNA 2: TAMANHO DO AÇAÍ E ADICIONAIS
+        with col_pedido:
+            # st.markdown com fundo roxo (:violet-background) combina com "Tigela Roxa"
+            st.markdown(f"**Tamanho do Açaí:** :violet-background[**{p['tamanho']}**]")
+
+            # Se a lista de adicionais tiver itens, junta tudo numa linha separada por vírgula
+            # (usar ", ".join evita que o card fique muito alto/comprido para baixo)
+            if len(p["adicionais"]) > 0:
+                texto_adicionais = ", ".join(p["adicionais"])
+                st.markdown(f"**Adicionais ({len(p['adicionais'])}):** {texto_adicionais}")
+            else:
+                st.markdown("**Adicionais:** :gray[Sem adicionais]")
+
+        # COLUNA 3: BOTÕES PARA AVANÇAR OU CANCELAR O PEDIDO
+        with col_acoes:
+            # Dicionário que diz: "se está no status X, qual o texto do botão e qual o próximo status?"
+            proximas_etapas = {
+                "Aguardando": ("Iniciar preparo", "Em preparo"),
+                "Em preparo": ("Marcar como pronto", "Pronto"),
+                "Pronto": ("Marcar como entregue", "Entregue")
+            }
+
+            # Se o pedido ainda pode avançar (Aguardando, Em preparo ou Pronto):
+            if p["status"] in proximas_etapas:
+                texto_botao, proximo_status = proximas_etapas[p["status"]]
+
+                # IMPORTANTE: Todo botão dentro de um loop "for" PRECISA de uma "key" única,
+                # senão o Streamlit dá erro porque acha que existem dois botões idênticos.
+                # type="primary" deixa o botão principal destacado.
+                if st.button(
+                    texto_botao,
+                    key=f"avancar_{p['id']}",
+                    type="primary",
+                    use_container_width=True
+                ):
+                    p["status"] = proximo_status
+                    st.toast(f"Pedido {p['id']} atualizado para '{proximo_status}'!")
+                    # st.rerun() força a página a recarregar na hora para atualizar
+                    # os números lá em cima e a cor da etapa no card.
+                    st.rerun()
+
+                # Botão secundário para cancelar o pedido
+                if st.button(
+                    "Cancelar pedido",
+                    key=f"cancelar_{p['id']}",
+                    use_container_width=True
+                ):
+                    p["status"] = "Cancelado"
+                    st.toast(f"Pedido {p['id']} foi cancelado.")
+                    st.rerun()
+
+            # Se já terminou o fluxo, mostramos apenas um aviso visual no lugar dos botões
+            elif p["status"] == "Entregue":
+                st.success("Pedido finalizado")
+            elif p["status"] == "Cancelado":
+                st.error("Pedido cancelado")
