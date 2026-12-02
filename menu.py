@@ -10,9 +10,9 @@ def exibir_menu():
 
     
     with st.sidebar:
+        if logo.exists():
+            st.image(str(logo), width=50)
 
-        
-        st.image(str(logo), width=50)
         st.subheader("Tigela Roxa")
 
       
