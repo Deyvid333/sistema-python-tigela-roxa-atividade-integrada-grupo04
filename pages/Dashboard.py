@@ -60,7 +60,7 @@ col15, col16 = st.columns(2)
 
 with col15:
     # Aba de Pedidos recentes
-    with st.container(border=True,width=550,height="content"):
+    with st.container(border=True,width=550,height=665):
 
         st.subheader("Pedidos recentes")
         with st.container(height=250, border=False):
@@ -88,7 +88,7 @@ with col15:
 
 with col16:
     # Aba de Estoque Baixo
-    with st.container(border=True,width=550):
+    with st.container(border=True,width=550, height=665):
         
         st.subheader("Estoque baixo")
 
