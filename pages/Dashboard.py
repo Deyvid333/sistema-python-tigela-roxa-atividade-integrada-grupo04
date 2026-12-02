@@ -52,7 +52,7 @@ with col4:
     with st.container(border=True, height=135):
         st.metric(
             label="Estoque baixo",
-            value="R$ 1.249,00",
+            value="  4",
             delta=""
         )
 
