@@ -154,8 +154,8 @@ with aba_cadastro:
                 unidade = a2.selectbox("Unidade", ["kg", "g", "unid", "lata", "pote", "L"])
 
                 b1, b2 = st.columns(2)
-                lim_critico = b1.number_input("Limite Crítico", min_value=0.0, value=10.0)
-                lim_medio = b2.number_input("Limite Médio", min_value=0.0, value=30.0)
+                lim_critico = b1.number_input("Limite Crítico", min_value=0.0, value=10.0, step=1.0)
+                lim_medio = b2.number_input("Limite Médio", min_value=0.0, value=30.0, step=1.0)
 
                 preco_add = st.number_input("Preço adicional no açaí (R$)", min_value=0.0, step=0.50, value=0.0)
 

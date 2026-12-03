@@ -40,6 +40,7 @@ st.markdown(
         color: #6b7280;
         margin-top: 6px;
     }
+    
     </style>
     """,
     unsafe_allow_html=True,
