@@ -81,7 +81,7 @@ if "pedidos" not in st.session_state:
         },
         {
             "id": "#3630",
-            "data": hoje - timedelta(days=1),
+            "data": hoje - timedelta(days=1),  # Pedido de ontem (para você testar o filtro por dia!)
             "hora": "19:30",
             "status": "Entregue",
             "cliente": "Osvaldo Oliveira",
@@ -93,7 +93,7 @@ if "pedidos" not in st.session_state:
         },
         {
             "id": "#3590",
-            "data": hoje - timedelta(days=35),
+            "data": hoje - timedelta(days=35),  # Pedido de 35 dias atrás (para testar o filtro por mês!)
             "hora": "18:30",
             "status": "Cancelado",
             "cliente": "Bruno Costa",
@@ -187,6 +187,8 @@ with col_filtros_esq:
     f_modo, f_detalhe = st.columns([1.3, 1.7])
 
     with f_modo:
+        # ATENÇÃO: o texto exato escolhido aqui ("Escolher dia") precisa ser
+        # IDÊNTICO ao texto usado nos 'if' logo abaixo!
         modo_data = st.selectbox(
             label="Filtrar por data",
             options=["Todas as datas", "Hoje", "Escolher dia", "Escolher mês"]
@@ -197,7 +199,8 @@ with col_filtros_esq:
     ano_escolhido = None
 
     with f_detalhe:
-        if modo_data == "Escolher dia específico":
+        # CORREÇÃO FEITA AQUI: antes estava "Escolher dia específico", por isso nunca abria o calendário
+        if modo_data == "Escolher dia":
             dia_escolhido = st.date_input(
                 label="Selecione o dia",
                 value=hoje,
@@ -249,7 +252,7 @@ with col_botoes:
     criar_botao_status(b2, "Pronto")
     criar_botao_status(b3, "Entregue")
 
-    # Linha 2 (agora padronizada com Aguardando e Em preparo)
+    # Linha 2
     b4, b5, b6 = st.columns(3)
     criar_botao_status(b4, "Aguardando")
     criar_botao_status(b5, "Em preparo")
@@ -273,7 +276,8 @@ for p in pedidos:
 
     if modo_data == "Hoje" and p["data"] != hoje:
         continue
-    elif modo_data == "Escolher dia específico" and p["data"] != dia_escolhido:
+    # CORREÇÃO FEITA AQUI TAMBÉM: agora bate exatamente com "Escolher dia"
+    elif modo_data == "Escolher dia" and p["data"] != dia_escolhido:
         continue
     elif modo_data == "Escolher mês":
         if p["data"].month != mes_escolhido or p["data"].year != ano_escolhido:

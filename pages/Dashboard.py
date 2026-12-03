@@ -63,7 +63,7 @@ with col15:
     with st.container(border=True,width=550,height=665):
 
         st.subheader("Pedidos recentes")
-        with st.container(height=250, border=False):
+        with st.container(height=350, border=False):
             # Oculta a barra de rolagem do container de pedidos
             st.html("""
             <style>
