@@ -180,9 +180,12 @@ with st.container(border=True):
     recorte_meses = meses_disponiveis[-qtd_meses:]
     soma_base = base_df["Receita (R$)"].sum()
 
+    ordem_meses = [m["curto"] for m in recorte_meses]
     df_filtrado = pd.DataFrame({
-        "Mês": [m["curto"] for m in recorte_meses],
-        "Receita (R$)": [soma_base * m["fator"] for m in recorte_meses],
+      "Mês": pd.Categorical(
+        ordem_meses, categories=ordem_meses, ordered=True
+      ),
+      "Receita (R$)": [soma_base * m["fator"] for m in recorte_meses],
     })
     eixo_x = "Mês"
     label_media = "Média mensal"
