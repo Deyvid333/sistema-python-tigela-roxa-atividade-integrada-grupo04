@@ -1,3 +1,6 @@
+import calendar
+from datetime import date
+import database as db
 from menu import exibir_menu
 import pandas as pd
 import streamlit as st
@@ -40,11 +43,26 @@ st.markdown(
         color: #6b7280;
         margin-top: 6px;
     }
-    
     </style>
     """,
     unsafe_allow_html=True,
 )
+
+MESES_PT = {
+    1: ("Janeiro", "Jan"),
+    2: ("Fevereiro", "Fev"),
+    3: ("Março", "Mar"),
+    4: ("Abril", "Abr"),
+    5: ("Maio", "Mai"),
+    6: ("Junho", "Jun"),
+    7: ("Julho", "Jul"),
+    8: ("Agosto", "Ago"),
+    9: ("Setembro", "Set"),
+    10: ("Outubro", "Out"),
+    11: ("Novembro", "Nov"),
+    12: ("Dezembro", "Dez"),
+}
+
 
 def formatar_moeda(valor: float) -> str:
   """Formata valores numéricos para Real (R$)."""
@@ -53,59 +71,53 @@ def formatar_moeda(valor: float) -> str:
   )
 
 
-def carregar_receita_mensal() -> pd.DataFrame:
-  """Retorna os dados diários de receita do mês.
+def gerar_ultimos_12_meses(data_ref: date) -> list[dict]:
+  """Gera a lista cronológica dos últimos 12 meses até a data de referência."""
+  lista = []
+  ano, mes = data_ref.year, data_ref.month
+  for _ in range(12):
+    nome_longo, nome_curto = MESES_PT[mes]
+    lista.append({
+        "ano": ano,
+        "mes": mes,
+        "nome": f"{nome_longo} {ano}",
+        "curto": f"{nome_curto}/{str(ano)[-2:]}",
+    })
+    mes -= 1
+    if mes == 0:
+      mes = 12
+      ano -= 1
+  lista.reverse()
+  return lista
 
-  Quando database.py estiver implementado, basta buscar os dados reais aqui.
-  """
-  valores = [
-      45.0,
-      78.0,
-      52.0,
-      61.0,
-      39.0,
-      84.0,
-      48.0,
-      33.0,
-      67.0,
-      96.0,
-      54.0,
-      71.0,
-      49.0,
-      82.0,
-      37.0,
-      66.0,
-      44.0,
-      75.0,
-      58.0,
-      95.0,
-      42.0,
-      73.0,
-      55.0,
-      69.0,
-      36.0,
-      74.0,
-      62.0,
-      47.0,
-      68.0,
-      94.0,
-  ]
-  return pd.DataFrame({
-      "Dia": [f"Dia {d:02d}" for d in range(1, len(valores) + 1)],
-      "Receita (R$)": valores,
-  })
 
+# Busca os pedidos reais do banco SQLite
+pedidos = db.listar_pedidos()
+pedidos_validos = [p for p in pedidos if p["status"] != "Cancelado"]
+hoje = date.today()
+
+# Cálculos reais dos 4 cards superiores (Resumo do dia e mês atual)
+pedidos_hoje = [p for p in pedidos if p["data"] == hoje]
+entregues_hoje = sum(1 for p in pedidos_hoje if p["status"] == "Entregue")
+receita_diaria = sum(
+    p["total"] for p in pedidos_hoje if p["status"] != "Cancelado"
+)
+receita_mensal = sum(
+    p["total"]
+    for p in pedidos_validos
+    if p["data"].month == hoje.month and p["data"].year == hoje.year
+)
 
 # 4. Cabeçalho
 st.title("Relatório")
 st.caption("Resumo do dia")
 
-# 5. Cards superiores (valores iniciais enquanto database.py está vazio)
+# 5. Cards superiores conectados ao banco
 cards = [
-    ("Total de pedidos", "5"),
-    ("Pedidos entregues", "2"),
-    ("Receita diária", "R$ 67,67"),
-    ("Receita mensal", "R$ 1.067,67"),
+    ("Total de pedidos", str(len(pedidos_hoje))),
+    ("Pedidos entregues", str(entregues_hoje)),
+    ("Receita diária", formatar_moeda(receita_diaria)),
+    ("Receita mensal", formatar_moeda(receita_mensal)),
 ]
 
 cols = st.columns(4)
@@ -123,28 +135,14 @@ for col, (titulo, valor) in zip(cols, cards):
 
 st.write("")
 
-# Lista de meses para navegação (você pode expandir ou puxar do banco depois)
-meses_disponiveis = [
-    {"nome": "Janeiro 2026", "curto": "Jan/26", "fator": 2.1},
-    {"nome": "Fevereiro 2026", "curto": "Fev/26", "fator": 1.7},
-    {"nome": "Março 2026", "curto": "Mar/26", "fator": 1.3},
-    {"nome": "Abril 2026", "curto": "Abr/26", "fator": 1.1},
-    {"nome": "Maio 2026", "curto": "Mai/26", "fator": 1.0},
-    {"nome": "Junho 2026", "curto": "Jun/26", "fator": 0.95},
-    {"nome": "Julho 2026", "curto": "Jul/26", "fator": 1.0},
-    {"nome": "Agosto 2026", "curto": "Ago/26", "fator": 0.75},
-    {"nome": "Setembro 2026", "curto": "Set/26", "fator": 0.85},
-    {"nome": "Outubro 2026", "curto": "Out/26", "fator": 0.92},
-    {"nome": "Novembro 2026", "curto": "Nov/26", "fator": 1.10},
-    {"nome": "Dezembro 2026", "curto": "Dez/26", "fator": 1.00},
-]
+meses_disponiveis = gerar_ultimos_12_meses(hoje)
 
 # Estados de navegação
 if "indice_mes" not in st.session_state:
   st.session_state.indice_mes = len(meses_disponiveis) - 1
 
 if "periodo_rapido" not in st.session_state:
-  st.session_state.periodo_rapido = "mes"  # "mes", "3m", "6m", "1a"
+  st.session_state.periodo_rapido = "mes"  # "mes", "6m", "1a"
 
 # 6. Área funcional do gráfico de Receita mensal
 with st.container(border=True):
@@ -154,7 +152,6 @@ with st.container(border=True):
     st.subheader("Receita mensal")
     subtitulos = {
         "mes": "Acompanhamento diário por mês",
-        "3m": "Consolidado dos últimos 3 meses",
         "6m": "Consolidado dos últimos 6 meses",
         "1a": "Consolidado do último ano (12 meses)",
     }
@@ -167,26 +164,44 @@ with st.container(border=True):
         label_visibility="collapsed",
     )
 
-  base_df = carregar_receita_mensal()
-
-  # Monta os dados conforme o filtro selecionado (mês único ou períodos acumulados)
+  # Monta os dados reais conforme o filtro selecionado
   if st.session_state.periodo_rapido == "mes":
     mes_atual = meses_disponiveis[st.session_state.indice_mes]
-    df_filtrado = base_df.copy()
-    df_filtrado["Receita (R$)"] = df_filtrado["Receita (R$)"] * mes_atual["fator"]
+    qtd_dias = calendar.monthrange(mes_atual["ano"], mes_atual["mes"])[1]
+
+    soma_por_dia = {d: 0.0 for d in range(1, qtd_dias + 1)}
+    for p in pedidos_validos:
+      if (
+          p["data"].year == mes_atual["ano"]
+          and p["data"].month == mes_atual["mes"]
+      ):
+        soma_por_dia[p["data"].day] += p["total"]
+
+    df_filtrado = pd.DataFrame({
+        "Dia": [f"Dia {d:02d}" for d in range(1, qtd_dias + 1)],
+        "Receita (R$)": [soma_por_dia[d] for d in range(1, qtd_dias + 1)],
+    })
     eixo_x = "Dia"
     label_media = "Média diária"
   else:
-    qtd_meses = {"3m": 3, "6m": 6, "1a": 12}[st.session_state.periodo_rapido]
+    qtd_meses = {"6m": 6, "1a": 12}[st.session_state.periodo_rapido]
     recorte_meses = meses_disponiveis[-qtd_meses:]
-    soma_base = base_df["Receita (R$)"].sum()
+
+    valores_meses = []
+    for m in recorte_meses:
+      total_m = sum(
+          p["total"]
+          for p in pedidos_validos
+          if p["data"].year == m["ano"] and p["data"].month == m["mes"]
+      )
+      valores_meses.append(total_m)
 
     ordem_meses = [m["curto"] for m in recorte_meses]
     df_filtrado = pd.DataFrame({
-      "Mês": pd.Categorical(
-        ordem_meses, categories=ordem_meses, ordered=True
-      ),
-      "Receita (R$)": [soma_base * m["fator"] for m in recorte_meses],
+        "Mês": pd.Categorical(
+            ordem_meses, categories=ordem_meses, ordered=True
+        ),
+        "Receita (R$)": valores_meses,
     })
     eixo_x = "Mês"
     label_media = "Média mensal"
