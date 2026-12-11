@@ -1,197 +1,181 @@
-import streamlit as st
+from collections import Counter
 from datetime import date
-from menu import exibir_menu
+import importlib
 import database as db
+from menu import exibir_menu
+import streamlit as st
+
+importlib.reload(db)
 
 st.set_page_config(
-    page_title="Tigela Roxa - Pedidos",
+    page_title="Tigela Roxa - Gerenciar Pedidos",
     layout="wide",
-    initial_sidebar_state="collapsed"
+    initial_sidebar_state="collapsed",
 )
 
 exibir_menu()
 
-# Busca os pedidos direto do SQLite
+# Carrega os pedidos reais direto do banco SQLite
 pedidos = db.listar_pedidos()
-hoje = date.today()
 
-if "filtro_status_pedidos" not in st.session_state:
-    st.session_state["filtro_status_pedidos"] = "Todos"
-
-
-def formatar_reais(valor):
-    return f"R$ {valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-
-
-def etiqueta_status(status):
-    cores = {
-        "Aguardando": "orange",
-        "Em preparo": "blue",
-        "Pronto": "green",
-        "Entregue": "violet",
-        "Cancelado": "red"
-    }
-    cor = cores.get(status, "gray")
-    return f":{cor}-background[**{status}**]"
-
+if "filtro_pedido" not in st.session_state:
+  st.session_state.filtro_pedido = "TODOS"
 
 st.title("Gerenciar Pedidos")
-st.caption(f"{len(pedidos)} pedidos cadastrados no histórico")
+st.write(f"{len(pedidos)} pedidos registrados no sistema")
 
-qtd_aguardando = sum(1 for p in pedidos if p["status"] == "Aguardando")
-qtd_em_preparo = sum(1 for p in pedidos if p["status"] == "Em preparo")
-qtd_hoje = sum(1 for p in pedidos if p["data"] == hoje)
-qtd_mes_atual = sum(1 for p in pedidos if p["data"].month == hoje.month and p["data"].year == hoje.year)
+# Métricas superiores (com borda, seguindo o padrão visual do sistema)
+aguardando = sum(1 for p in pedidos if p["status"] == "Aguardando")
+preparo = sum(1 for p in pedidos if p["status"] == "Em preparo")
+pronto = sum(1 for p in pedidos if p["status"] == "Pronto")
+entregue = sum(1 for p in pedidos if p["status"] == "Entregue")
+cancelado = sum(1 for p in pedidos if p["status"] == "Cancelado")
 
-col1, col2, col3, col4 = st.columns(4)
-with col1:
-    with st.container(border=True):
-        st.metric(label="Aguardando", value=qtd_aguardando)
-with col2:
-    with st.container(border=True):
-        st.metric(label="Em preparo", value=qtd_em_preparo)
-with col3:
-    with st.container(border=True):
-        st.metric(label="Pedidos de hoje", value=qtd_hoje)
-with col4:
-    with st.container(border=True):
-        st.metric(label="Pedidos neste mês", value=qtd_mes_atual)
+m1, m2, m3, m4, m5 = st.columns(5)
+with m1:
+  with st.container(border=True):
+    st.metric("Aguardando", aguardando)
+with m2:
+  with st.container(border=True):
+    st.metric("Em preparo", preparo)
+with m3:
+  with st.container(border=True):
+    st.metric("Pronto", pronto)
+with m4:
+  with st.container(border=True):
+    st.metric("Entregue", entregue)
+with m5:
+  with st.container(border=True):
+    st.metric("Cancelado", cancelado)
 
-st.divider()
-
-col_filtros_esq, col_botoes = st.columns([3, 2], vertical_alignment="top")
-
-with col_filtros_esq:
-    termo_busca = st.text_input(
-        label="Buscar por cliente ou ID do pedido",
-        placeholder="Digite o nome do cliente ou o ID (ex: #3666)..."
+with st.container(border=True):
+  f_col1, f_col2 = st.columns([2, 1])
+  busca_cliente = f_col1.text_input(
+      "Buscar por cliente ou código", placeholder="Ex: Marcel ou #3666..."
+  )
+  filtrar_por_data = f_col2.checkbox("Filtrar por data específica", value=False)
+  data_escolhida = None
+  if filtrar_por_data:
+    data_escolhida = f_col2.date_input(
+        "Data", value=date.today(), format="DD/MM/YYYY"
     )
 
-    f_modo, f_detalhe = st.columns([1.3, 1.7])
+  botoes_status = [
+      "TODOS",
+      "Aguardando",
+      "Em preparo",
+      "Pronto",
+      "Entregue",
+      "Cancelado",
+  ]
+  cols_status = st.columns(len(botoes_status), gap="small")
 
-    with f_modo:
-        modo_data = st.selectbox(
-            label="Filtrar por data",
-            options=["Todas as datas", "Hoje", "Escolher dia", "Escolher mês"]
-        )
+  for col, st_nome in zip(cols_status, botoes_status):
+    tipo = "primary" if st.session_state.filtro_pedido == st_nome else "secondary"
+    if col.button(
+        st_nome, key=f"st_{st_nome}", type=tipo, use_container_width=True
+    ):
+      st.session_state.filtro_pedido = st_nome
+      st.rerun()
 
-    dia_escolhido = None
-    mes_escolhido = None
-    ano_escolhido = None
+pedidos_filtrados = []
+for p in pedidos:
+  if (
+      st.session_state.filtro_pedido != "TODOS"
+      and p["status"] != st.session_state.filtro_pedido
+  ):
+    continue
+  if busca_cliente.strip():
+    termo = busca_cliente.strip().lower()
+    if termo not in p["cliente"].lower() and termo not in p["codigo"].lower():
+      continue
+  if data_escolhida and p["data"] != data_escolhida:
+    continue
+  pedidos_filtrados.append(p)
 
-    with f_detalhe:
-        if modo_data == "Escolher dia":
-            dia_escolhido = st.date_input(label="Selecione o dia", value=hoje, format="DD/MM/YYYY")
+st.write(f"Exibindo **{len(pedidos_filtrados)}** pedido(s)")
 
-        elif modo_data == "Escolher mês":
-            meses_nomes = {
-                1: "Janeiro", 2: "Fevereiro", 3: "Março", 4: "Abril",
-                5: "Maio", 6: "Junho", 7: "Julho", 8: "Agosto",
-                9: "Setembro", 10: "Outubro", 11: "Novembro", 12: "Dezembro"
-            }
-            c_mes, c_ano = st.columns([2, 1])
-            with c_mes:
-                mes_escolhido = st.selectbox(
-                    label="Mês",
-                    options=list(meses_nomes.keys()),
-                    index=hoje.month - 1,
-                    format_func=lambda num: meses_nomes[num]
-                )
-            with c_ano:
-                ano_escolhido = st.number_input(label="Ano", min_value=2024, max_value=2030, value=hoje.year, step=1)
+cores_status = {
+    "Aguardando": ":orange[**Aguardando**]",
+    "Em preparo": ":blue[**Em preparo**]",
+    "Pronto": ":violet[**Pronto**]",
+    "Entregue": ":green[**Entregue**]",
+    "Cancelado": ":red[**Cancelado**]",
+}
 
-with col_botoes:
-    st.markdown("**Filtrar por status:**")
+if not pedidos_filtrados:
+  st.info("Nenhum pedido encontrado com os filtros selecionados.")
+else:
+  for ped in pedidos_filtrados:
+    with st.container(border=True):
+      c1, c2, c3, c4 = st.columns([1.4, 2.2, 2.4, 1.4])
 
-    def criar_botao_status(coluna, nome_status):
-        ativo = (st.session_state["filtro_status_pedidos"] == nome_status)
-        tipo_botao = "primary" if ativo else "secondary"
+      with c1:
+        st.markdown(f"### {ped['codigo']}")
+        st.caption(f"📅 {ped['data'].strftime('%d/%m/%Y')} às {ped['hora']}")
+        st.markdown(cores_status.get(ped["status"], ped["status"]))
 
-        if coluna.button(nome_status, key=f"filtro_btn_{nome_status}", type=tipo_botao, use_container_width=True):
-            st.session_state["filtro_status_pedidos"] = nome_status
+      with c2:
+        st.markdown(f"**Cliente:** {ped['cliente']}")
+        if ped.get("telefone"):
+          st.write(f"📞 {ped['telefone']}")
+        if ped.get("endereco"):
+          st.write(f"📍 {ped['endereco']}")
+        st.write(f"💳 **Pagamento:** {ped.get('pagamento') or 'Pix'}")
+        if ped.get("obs"):
+          st.caption(f"📝 Obs: {ped['obs']}")
+
+      with c3:
+        st.markdown("**Itens do pedido:**")
+        for idx_it, it in enumerate(ped["itens"], start=1):
+          if it["adicionais"]:
+            cont = Counter(it["adicionais"])
+            adic_str = ", ".join(
+                f"{q}x {n}" if q > 1 else n for n, q in cont.items()
+            )
+          else:
+            adic_str = "Sem adicionais"
+          st.write(
+              f"• {idx_it}. **{it['tamanho']}** ({adic_str}) — R$"
+              f" {it['preco']:.2f}"
+          )
+
+      with c4:
+        st.markdown(f"### R$ {ped['total']:.2f}")
+
+        if ped["status"] == "Aguardando":
+          if st.button(
+              "▶️ Iniciar preparo",
+              key=f"prep_{ped['id']}",
+              type="primary",
+              use_container_width=True,
+          ):
+            db.atualizar_status_pedido(ped["id"], "Em preparo")
             st.rerun()
 
-    b1, b2, b3 = st.columns(3)
-    criar_botao_status(b1, "Todos")
-    criar_botao_status(b2, "Pronto")
-    criar_botao_status(b3, "Entregue")
+        elif ped["status"] == "Em preparo":
+          if st.button(
+              "✅ Marcar pronto",
+              key=f"pronto_{ped['id']}",
+              type="primary",
+              use_container_width=True,
+          ):
+            db.atualizar_status_pedido(ped["id"], "Pronto")
+            st.rerun()
 
-    b4, b5, b6 = st.columns(3)
-    criar_botao_status(b4, "Aguardando")
-    criar_botao_status(b5, "Em preparo")
-    criar_botao_status(b6, "Cancelado")
+        elif ped["status"] == "Pronto":
+          if st.button(
+              "🛵 Saiu / Entregue",
+              key=f"ent_{ped['id']}",
+              type="primary",
+              use_container_width=True,
+          ):
+            db.atualizar_status_pedido(ped["id"], "Entregue")
+            st.rerun()
 
-# Aplicando filtros
-pedidos_filtrados = []
-status_ativo = st.session_state["filtro_status_pedidos"]
-
-for p in pedidos:
-    if status_ativo != "Todos" and p["status"] != status_ativo:
-        continue
-
-    if termo_busca:
-        busca_limpa = termo_busca.strip().lower()
-        if busca_limpa not in p["cliente"].lower() and busca_limpa not in p["codigo"].lower():
-            continue
-
-    if modo_data == "Hoje" and p["data"] != hoje:
-        continue
-    elif modo_data == "Escolher dia" and p["data"] != dia_escolhido:
-        continue
-    elif modo_data == "Escolher mês":
-        if p["data"].month != mes_escolhido or p["data"].year != ano_escolhido:
-            continue
-
-    pedidos_filtrados.append(p)
-
-st.divider()
-
-faturamento_filtrado = sum(p["total"] for p in pedidos_filtrados)
-st.markdown(
-    f"Exibindo **{len(pedidos_filtrados)}** pedido(s) | "
-    f"Status: **{status_ativo}** | "
-    f"Total filtrado: **{formatar_reais(faturamento_filtrado)}**"
-)
-
-if len(pedidos_filtrados) == 0:
-    st.info("Nenhum pedido encontrado com esses filtros.")
-
-for p in pedidos_filtrados:
-    qtd_tigelas = len(p["itens"])
-    data_br = p["data"].strftime("%d/%m/%Y")
-    texto_tigelas = "1 tigela" if qtd_tigelas == 1 else f"{qtd_tigelas} tigelas"
-
-    with st.container(border=True):
-        c_id, c_data, c_qtd, c_status, c_valor = st.columns([2.2, 1.5, 1.2, 1.3, 1.2])
-
-        with c_id:
-            st.markdown(f"**{p['codigo']} — {p['cliente']}**")
-        with c_data:
-            st.markdown(f"📅 {data_br} às {p['hora']}")
-        with c_qtd:
-            st.markdown(f"🥣 {texto_tigelas}")
-        with c_status:
-            st.markdown(etiqueta_status(p["status"]))
-        with c_valor:
-            st.markdown(f"**{formatar_reais(p['total'])}**")
-
-        with st.expander("Ver dados do cliente e itens do pedido"):
-            col_cli, col_itens = st.columns([1.3, 2])
-
-            with col_cli:
-                st.markdown("**Dados do Cliente**")
-                st.markdown(f"• **Nome:** {p['cliente']}")
-                st.markdown(f"• **Telefone:** {p['telefone'] or '-'}")
-                st.markdown(f"• **Endereço:** {p['endereco'] or '-'}")
-                if p.get("obs"):
-                    st.markdown(f"• **Obs:** {p['obs']}")
-
-            with col_itens:
-                st.markdown(f"**Tigelas deste pedido ({qtd_tigelas})**")
-                for numero, tigela in enumerate(p["itens"], start=1):
-                    adicionais_txt = ", ".join(tigela["adicionais"]) if tigela["adicionais"] else "Sem adicionais"
-                    st.markdown(
-                        f"**Tigela {numero}:** :violet-background[**{tigela['tamanho']}**] "
-                        f"— Adicionais: {adicionais_txt} "
-                        f"— **{formatar_reais(tigela['preco'])}**"
-                    )
+        if ped["status"] not in ("Entregue", "Cancelado"):
+          if st.button(
+              "❌ Cancelar", key=f"canc_{ped['id']}", use_container_width=True
+          ):
+            db.atualizar_status_pedido(ped["id"], "Cancelado")
+            st.rerun()

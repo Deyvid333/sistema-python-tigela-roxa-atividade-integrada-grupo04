@@ -33,24 +33,40 @@ estoque = db.listar_estoque()
 promocoes = db.listar_promocoes()
 pedidos_salvos = db.listar_pedidos()
 
-# O carrinho de montagem temporário continua no session_state até clicar em "Enviar"
+# Estados temporários de montagem de pedido e montagem de combo
 if "carrinho_pedido" not in st.session_state:
   st.session_state.carrinho_pedido = []
 
-# Zera os complementos ANTES de qualquer widget ser desenhado na tela
+if "copos_combo_temp" not in st.session_state:
+  st.session_state.copos_combo_temp = []
+
+# Zera os complementos do pedido ANTES de qualquer widget ser desenhado
 if st.session_state.get("limpar_complementos", False):
   for item_est in estoque:
     if item_est["categoria"] == "Complemento":
       st.session_state[f"qtd_comp_{item_est['item']}"] = 0
   st.session_state.limpar_complementos = False
 
+# Zera os complementos do combo ANTES de qualquer widget ser desenhado
+if st.session_state.get("limpar_comp_combo", False):
+  for item_est in estoque:
+    if item_est["categoria"] == "Complemento":
+      st.session_state[f"combo_comp_{item_est['item']}"] = 0
+  st.session_state.limpar_comp_combo = False
+
 # Zera os dados do cliente ANTES de desenhar os inputs na tela
 if st.session_state.get("limpar_cliente", False):
   st.session_state["input_nome_cliente"] = ""
   st.session_state["input_telefone_cliente"] = ""
   st.session_state["input_endereco_cliente"] = ""
+  st.session_state["input_forma_pagamento"] = "Pix"
   st.session_state["input_obs_pedido"] = ""
   st.session_state.limpar_cliente = False
+
+# Zera o nome da promoção após criar com sucesso
+if st.session_state.get("limpar_nome_promo", False):
+  st.session_state["input_nome_promo"] = ""
+  st.session_state.limpar_nome_promo = False
 
 # Tabela oficial de tamanhos da Tigela Roxa (alinhada ao database.py)
 TAMANHOS_ACAI = {
@@ -257,10 +273,17 @@ with aba_pedido:
                 disabled=len(faltando) > 0,
                 use_container_width=True,
             ):
+              itens_baixa = [
+                  i
+                  for i in combo["itens_obrigatorios"]
+                  if i != "Polpa de Açaí" and not i.startswith("Copo ")
+              ]
               st.session_state.carrinho_pedido.append({
                   "tamanho": f"[COMBO] {combo['nome']}",
                   "adicionais": (
-                      [combo["descricao"]] if combo["descricao"] else []
+                      itens_baixa
+                      if itens_baixa
+                      else ([combo["descricao"]] if combo["descricao"] else [])
                   ),
                   "qtd": 1,
                   "preco_unit": combo["preco_promo"],
@@ -287,6 +310,11 @@ with aba_pedido:
           "Endereço de entrega",
           placeholder="Ex: Rua das Flores, 123 (ou Retirada)",
           key="input_endereco_cliente",
+      )
+      forma_pagamento = st.selectbox(
+          "Forma de pagamento",
+          ["Pix", "Dinheiro", "Crédito", "Débito"],
+          key="input_forma_pagamento",
       )
       obs_pedido = st.text_area(
           "Observações para a produção",
@@ -342,6 +370,7 @@ with aba_pedido:
                 obs=obs_pedido.strip(),
                 carrinho=st.session_state.carrinho_pedido,
                 total=total_pedido,
+                pagamento=forma_pagamento,
             )
             st.session_state.carrinho_pedido = []
             st.session_state.limpar_cliente = True
@@ -367,7 +396,7 @@ with aba_pedido:
 # ABA 2: GERENCIAR PROMOÇÕES
 # ----------------------------------------------------------
 with aba_promos:
-  col_criar, col_lista = st.columns([1, 1.4])
+  col_criar, col_lista = st.columns([1.15, 1.25])
 
   with col_criar:
     with st.container(border=True):
@@ -381,113 +410,219 @@ with aba_promos:
           horizontal=True,
       )
 
-      with st.form("form_nova_promo", clear_on_submit=True):
-        nome_promo = st.text_input(
-            "Nome da promoção", placeholder="Ex: Combo Família / Morango 20% OFF"
-        )
+      nome_promo = st.text_input(
+          "Nome da promoção",
+          placeholder="Ex: Combo Casal / Morango 20% OFF",
+          key="input_nome_promo",
+      )
 
-        if tipo_promo == "Combo Fechado":
-          desc_combo = st.text_input(
-              "Descrição do combo", placeholder="Ex: 2x Açaí M + Morango + Granola"
+      # --- CONFIGURAÇÃO DE COMBO FECHADO (MÚLTIPLOS COPOS SEPARADOS) ---
+      if tipo_promo == "Combo Fechado":
+        st.markdown("**1. Monte os copos que fazem parte do combo:**")
+        with st.container(border=True):
+          tam_combo = st.selectbox(
+              "Tamanho deste copo",
+              list(TAMANHOS_ACAI.keys()),
+              key="sel_tam_combo",
           )
-          todos_itens = [i["item"] for i in estoque]
-          itens_combo = st.multiselect(
-              "Ingredientes usados no combo (para checar estoque)", todos_itens
-          )
-          ing_escolhido = None
-        else:
-          comps = [
-              i["item"] for i in estoque if i["categoria"] == "Complemento"
+          max_comp_combo = TAMANHOS_ACAI[tam_combo]["max_comp"]
+          complementos_combo = [
+              i for i in estoque if i["categoria"] == "Complemento"
           ]
-          ing_escolhido = st.selectbox("Ingrediente em promoção", comps)
-          desc_combo = ""
-          itens_combo = []
 
-        if modo_desconto == "Porcentagem (%)":
-          if tipo_promo == "Combo Fechado":
-            p1, p2 = st.columns(2)
-            preco_base_input = p1.number_input(
-                "Preço normal do combo (R$)", min_value=1.0, step=1.0, value=45.0
-            )
-            desconto_pct = p2.number_input(
-                "Desconto (%)", min_value=1, max_value=99, step=5, value=20
-            )
-          else:
-            preco_base_input = None
-            desconto_pct = st.number_input(
-                "Desconto (%)", min_value=1, max_value=99, step=5, value=20
-            )
-          preco_fixo_input = None
-        else:
-          preco_fixo_input = st.number_input(
-              "Preço promocional (R$)", min_value=0.0, step=0.50, value=1.00
+          soma_prev_combo = 0
+          for c in complementos_combo:
+            kc = f"combo_comp_{c['item']}"
+            vc = st.session_state.get(kc, 0)
+            if soma_prev_combo + vc > max_comp_combo:
+              vc = max(0, max_comp_combo - soma_prev_combo)
+              st.session_state[kc] = vc
+            soma_prev_combo += vc
+
+          st.caption(
+              f"Complementos deste copo ({soma_prev_combo}/{max_comp_combo}):"
           )
-          preco_base_input = None
-          desconto_pct = None
+          cols_cc = st.columns(2)
+          adic_copo_atual = []
+          valor_adic_copo = 0.0
 
-        hoje = date.today()
-        data_limite = hoje + timedelta(days=365)
-
-        d1, d2 = st.columns(2)
-        data_ini = d1.date_input(
-            "Data de início",
-            value=hoje,
-            min_value=hoje,
-            max_value=data_limite,
-            format="DD/MM/YYYY",
-        )
-        duracao = d2.number_input("Duração (dias)", min_value=1, step=1, value=3)
-
-        if st.form_submit_button("Criar promoção", type="primary"):
-          if not nome_promo.strip():
-            st.error("Digite o nome da promoção.")
-          elif data_ini < hoje:
-            st.error(
-                "A data de início da promoção não pode ser anterior a hoje."
+          for idx_c, comp_c in enumerate(complementos_combo):
+            kc = f"combo_comp_{comp_c['item']}"
+            qtd_atual_c = st.session_state.get(kc, 0)
+            rest_c = max(0, max_comp_combo - (soma_prev_combo - qtd_atual_c))
+            lbl_c = (
+                f"{comp_c['item']} (+ R$ {comp_c['preco_adicional']:.2f})"
+                if comp_c["preco_adicional"] > 0
+                else f"{comp_c['item']} (Incluso)"
             )
-          elif data_ini > data_limite:
-            st.error(
-                "A promoção pode ser agendada para no máximo 1 ano a partir de"
-                " hoje."
+            qtd_esc_c = cols_cc[idx_c % 2].number_input(
+                lbl_c,
+                min_value=0,
+                max_value=rest_c,
+                step=1,
+                key=kc,
+                disabled=(rest_c == 0 and qtd_atual_c == 0),
             )
-          else:
-            if tipo_promo == "Combo Fechado":
-              preco_original = (
-                  preco_base_input
-                  if preco_base_input is not None
-                  else preco_fixo_input
-              )
-            else:
-              preco_original = buscar_preco_ingrediente(ing_escolhido)
+            if qtd_esc_c > 0:
+              adic_copo_atual.extend([comp_c["item"]] * int(qtd_esc_c))
+              valor_adic_copo += comp_c["preco_adicional"] * qtd_esc_c
 
-            if modo_desconto == "Porcentagem (%)":
-              preco_final_promo = round(
-                  preco_original * (1 - desconto_pct / 100), 2
-              )
-            else:
-              preco_final_promo = round(preco_fixo_input, 2)
+          preco_copo_atual = (
+              TAMANHOS_ACAI[tam_combo]["preco"] + valor_adic_copo
+          )
+          st.caption(f"Valor normal deste copo: R$ {preco_copo_atual:.2f}")
 
-            db.criar_promocao(
-                nome=nome_promo.strip(),
-                tipo=tipo_promo,
-                descricao=(
-                    desc_combo.strip() if tipo_promo == "Combo Fechado" else None
-                ),
-                itens_obrigatorios=(
-                    itens_combo if tipo_promo == "Combo Fechado" else None
-                ),
-                ingrediente=ing_escolhido,
-                preco_original=preco_original,
-                desconto_pct=int(desconto_pct) if desconto_pct else None,
-                preco_promo=preco_final_promo,
-                data_inicio=data_ini,
-                duracao_dias=int(duracao),
-            )
-            st.success(
-                f"Promoção '{nome_promo}' salva! Valor: R$"
-                f" {preco_final_promo:.2f}"
-            )
+          if st.button("➕ Adicionar Copo ao Combo", use_container_width=True):
+            st.session_state.copos_combo_temp.append({
+                "tamanho": tam_combo,
+                "embalagem": TAMANHOS_ACAI[tam_combo]["embalagem"],
+                "adicionais": adic_copo_atual,
+                "preco": preco_copo_atual,
+            })
+            st.session_state.limpar_comp_combo = True
             st.rerun()
+
+        if st.session_state.copos_combo_temp:
+          st.markdown("**Copos adicionados ao combo:**")
+          for idx_cp, cp in enumerate(st.session_state.copos_combo_temp):
+            cc1, cc2 = st.columns([4, 1])
+            cont_cp = Counter(cp["adicionais"])
+            txt_cp = (
+                ", ".join(
+                    f"{q}x {n}" if q > 1 else n for n, q in cont_cp.items()
+                )
+                if cp["adicionais"]
+                else "Sem adicionais"
+            )
+            cc1.write(
+                f"• **Copo {idx_cp + 1}:** {cp['tamanho']} ({txt_cp}) — R$"
+                f" {cp['preco']:.2f}"
+            )
+            if cc2.button("🗑️", key=f"rem_cp_combo_{idx_cp}"):
+              st.session_state.copos_combo_temp.pop(idx_cp)
+              st.rerun()
+
+        preco_original = round(
+            sum(cp["preco"] for cp in st.session_state.copos_combo_temp), 2
+        )
+        ing_escolhido = None
+      else:
+        comps = [i["item"] for i in estoque if i["categoria"] == "Complemento"]
+        ing_escolhido = st.selectbox("Ingrediente em promoção", comps)
+        preco_original = round(buscar_preco_ingrediente(ing_escolhido), 2)
+
+      st.markdown(f"**Preço atual (sem desconto):** R$ {preco_original:.2f}")
+
+      if modo_desconto == "Porcentagem (%)":
+        desconto_pct = st.number_input(
+            "Desconto (%)", min_value=1, max_value=99, step=5, value=20
+        )
+        preco_final_promo = round(preco_original * (1 - desconto_pct / 100), 2)
+      else:
+        desconto_pct = None
+        valor_padrao_fixo = (
+            max(0.0, round(preco_original - 1.0, 2))
+            if preco_original > 0
+            else 0.0
+        )
+        preco_final_promo = round(
+            st.number_input(
+                "Preço promocional (R$)",
+                min_value=0.0,
+                step=0.50,
+                value=valor_padrao_fixo,
+            ),
+            2,
+        )
+
+      if preco_original > 0:
+        st.caption(f"Valor final com promoção: **R$ {preco_final_promo:.2f}**")
+
+      hoje = date.today()
+      data_limite = hoje + timedelta(days=365)
+
+      d1, d2 = st.columns(2)
+      data_ini = d1.date_input(
+          "Data de início",
+          value=hoje,
+          min_value=hoje,
+          max_value=data_limite,
+          format="DD/MM/YYYY",
+      )
+      duracao = d2.number_input("Duração (dias)", min_value=1, step=1, value=3)
+
+      if st.button("Criar promoção", type="primary", use_container_width=True):
+        if not nome_promo.strip():
+          st.error("Digite o nome da promoção.")
+        elif (
+            tipo_promo == "Combo Fechado"
+            and not st.session_state.copos_combo_temp
+        ):
+          st.error("Adicione pelo menos um copo ao combo antes de salvar.")
+        elif preco_original <= 0:
+          st.error(
+              "Este item já é gratuito (R$ 0,00) e não pode receber promoção."
+          )
+        elif preco_final_promo >= preco_original:
+          st.error(
+              f"O preço promocional (R$ {preco_final_promo:.2f}) precisa ser"
+              f" menor que o preço atual do produto (R$ {preco_original:.2f})."
+          )
+        elif data_ini < hoje:
+          st.error(
+              "A data de início da promoção não pode ser anterior a hoje."
+          )
+        elif data_ini > data_limite:
+          st.error(
+              "A promoção pode ser agendada para no máximo 1 ano a partir de"
+              " hoje."
+          )
+        else:
+          if tipo_promo == "Combo Fechado":
+            partes_desc = []
+            itens_obrig = {"Polpa de Açaí"}
+            for idx_cp, cp in enumerate(st.session_state.copos_combo_temp):
+              cont_cp = Counter(cp["adicionais"])
+              txt_ad = (
+                  ", ".join(
+                      f"{q}x {n}" if q > 1 else n for n, q in cont_cp.items()
+                  )
+                  if cp["adicionais"]
+                  else "Puro"
+              )
+              partes_desc.append(
+                  f"Copo {idx_cp + 1}: {cp['tamanho']} ({txt_ad})"
+              )
+              if cp["embalagem"]:
+                itens_obrig.add(cp["embalagem"])
+              for ad in cp["adicionais"]:
+                itens_obrig.add(ad)
+
+            desc_final = " + ".join(partes_desc)
+            lista_obrig_final = list(itens_obrig)
+            st.session_state.copos_combo_temp = []
+          else:
+            desc_final = None
+            lista_obrig_final = None
+
+          db.criar_promocao(
+              nome=nome_promo.strip(),
+              tipo=tipo_promo,
+              descricao=desc_final,
+              itens_obrigatorios=lista_obrig_final,
+              ingrediente=ing_escolhido,
+              preco_original=preco_original,
+              desconto_pct=int(desconto_pct) if desconto_pct else None,
+              preco_promo=preco_final_promo,
+              data_inicio=data_ini,
+              duracao_dias=int(duracao),
+          )
+          st.session_state.limpar_nome_promo = True
+          st.toast(
+              f"✅ Promoção '{nome_promo.strip()}' salva! Valor: R$"
+              f" {preco_final_promo:.2f}"
+          )
+          st.rerun()
 
   with col_lista:
     st.subheader("Promoções Cadastradas")
@@ -516,7 +651,10 @@ with aba_promos:
                 f" {p['preco_promo']:.2f}** ({p['desconto_pct']}% OFF)"
             )
           else:
-            texto_preco = f"Valor promocional: **R$ {p['preco_promo']:.2f}**"
+            texto_preco = (
+                f"De ~~R$ {p['preco_original']:.2f}~~ por **R$"
+                f" {p['preco_promo']:.2f}**"
+            )
 
           if p["tipo"] == "Combo Fechado":
             st.markdown(f"{p['descricao'] or ''} • {texto_preco}")

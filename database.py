@@ -81,10 +81,18 @@ def inicializar_banco():
             cliente TEXT NOT NULL,
             telefone TEXT,
             endereco TEXT,
+            pagamento TEXT DEFAULT 'Pix',
             obs TEXT,
             total REAL NOT NULL
         )
     """)
+
+  # Migração automática caso o banco já exista sem a coluna 'pagamento'
+  colunas_pedidos = [
+      row["name"] for row in cur.execute("PRAGMA table_info(pedidos)").fetchall()
+  ]
+  if "pagamento" not in colunas_pedidos:
+    cur.execute("ALTER TABLE pedidos ADD COLUMN pagamento TEXT DEFAULT 'Pix'")
 
   # 5. Tabela de Itens do Pedido (cada tigela dentro de um pedido)
   cur.execute("""
@@ -204,6 +212,7 @@ def inicializar_banco():
             "Marcel Silva",
             "(11) 98765-4321",
             "Rua das Flores, 120 - Centro",
+            "Pix",
             "Sem colher",
             50.00,
             [
@@ -225,6 +234,7 @@ def inicializar_banco():
             "Josevaldo Santos",
             "(11) 99111-2233",
             "Av. Brasil, 540 - Apto 12",
+            "Crédito",
             "",
             69.50,
             [
@@ -241,6 +251,7 @@ def inicializar_banco():
             "João Pereira",
             "(11) 97456-1230",
             "Retirada no balcão",
+            "Dinheiro",
             "",
             14.00,
             [
@@ -255,6 +266,7 @@ def inicializar_banco():
             "Carla Mendes",
             "(11) 96321-8899",
             "Rua Vergueiro, 310 - Casa 2",
+            "Débito",
             "",
             39.00,
             [
@@ -269,6 +281,7 @@ def inicializar_banco():
             "Osvaldo Oliveira",
             "(11) 96222-3344",
             "Rua Augusta, 405",
+            "Pix",
             "",
             21.00,
             [
@@ -277,13 +290,13 @@ def inicializar_banco():
         ),
     ]
 
-    for cod, dt, hr, st_ped, cli, tel, end, obs, tot, itens in pedidos_seed:
+    for cod, dt, hr, st_ped, cli, tel, end, pag, obs, tot, itens in pedidos_seed:
       cur.execute(
           """
-                INSERT INTO pedidos (codigo, data, hora, status, cliente, telefone, endereco, obs, total)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO pedidos (codigo, data, hora, status, cliente, telefone, endereco, pagamento, obs, total)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-          (cod, dt, hr, st_ped, cli, tel, end, obs, tot),
+          (cod, dt, hr, st_ped, cli, tel, end, pag, obs, tot),
       )
       ped_id = cur.lastrowid
 
@@ -530,6 +543,8 @@ def listar_pedidos():
   for p in pedidos_rows:
     ped_dict = dict(p)
     ped_dict["data"] = date.fromisoformat(ped_dict["data"])
+    if not ped_dict.get("pagamento"):
+      ped_dict["pagamento"] = "Pix"
 
     itens_rows = conn.execute(
         "SELECT * FROM pedido_itens WHERE pedido_id = ? ORDER BY id",
@@ -553,7 +568,9 @@ def listar_pedidos():
   return lista_completa
 
 
-def criar_pedido_completo(cliente, telefone, endereco, obs, carrinho, total):
+def criar_pedido_completo(
+    cliente, telefone, endereco, obs, carrinho, total, pagamento="Pix"
+):
   """
     1. Grava o pedido com status 'Aguardando'
     2. Grava todas as tigelas do carrinho
@@ -570,10 +587,20 @@ def criar_pedido_completo(cliente, telefone, endereco, obs, carrinho, total):
 
   cur.execute(
       """
-        INSERT INTO pedidos (codigo, data, hora, status, cliente, telefone, endereco, obs, total)
-        VALUES (?, ?, ?, 'Aguardando', ?, ?, ?, ?, ?)
+        INSERT INTO pedidos (codigo, data, hora, status, cliente, telefone, endereco, pagamento, obs, total)
+        VALUES (?, ?, ?, 'Aguardando', ?, ?, ?, ?, ?, ?)
     """,
-      (codigo, hoje_str, hora_str, cliente, telefone, endereco, obs, total),
+      (
+          codigo,
+          hoje_str,
+          hora_str,
+          cliente,
+          telefone,
+          endereco,
+          pagamento,
+          obs,
+          total,
+      ),
   )
 
   pedido_id = cur.lastrowid
